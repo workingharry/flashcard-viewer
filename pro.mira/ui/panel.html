@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>掌握度</title>
+<style>
+  html, body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+  * { box-sizing: border-box; }
+  .wrap { padding: 12px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
+  h3 { margin: 0; font-size: 13px; font-weight: 600; }
+  .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .num { border: 1px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; }
+  .num b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .num span { font-size: 11px; color: var(--muted-foreground, var(--foreground)); }
+  .num.known b { color: #2e9e5b; }
+  .num.again b { color: #d1533a; }
+  .bar { height: 6px; border-radius: 999px; background: var(--muted, rgba(127,127,127,.18)); overflow: hidden; display: flex; }
+  .bar i { display: block; height: 100%; }
+  .bar .k { background: #2e9e5b; }
+  .bar .a { background: #d1533a; }
+  .list { display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+  .row .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .s { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+  .row.known .s { color: #2e9e5b; border-color: #2e9e5b; }
+  .row.again .s { color: #d1533a; border-color: #d1533a; }
+  .empty { color: var(--muted-foreground, var(--foreground)); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h3>掌握度</h3>
+  <div class="nums">
+    <div class="num known"><b id="nKnown">0</b><span>識咗</span></div>
+    <div class="num again"><b id="nAgain">0</b><span>要再溫</span></div>
+    <div class="num"><b id="nNew">0</b><span>未溫</span></div>
+  </div>
+  <div class="bar" aria-hidden="true"><i class="k" id="barK"></i><i class="a" id="barA"></i></div>
+  <div class="list" id="list"></div>
+</div>
+<script>
+(function () {
+  var list = document.getElementById('list');
+  var deck = { title: '', cards: [] };
+  var ratings = {};
+  var key = 'deck:' + ((space.artifact.meta() && space.artifact.meta().name) || 'untitled');
+
+  function parse(raw) {
+    var d = JSON.parse(raw);
+    if (Array.isArray(d)) d = { cards: d };
+    return (d && Array.isArray(d.cards) ? d.cards : []).filter(function (c) { return c && typeof c.front === 'string' && typeof c.back === 'string'; });
+  }
+
+  function draw() {
+    var known = 0, again = 0;
+    Object.keys(ratings).forEach(function (k) {
+      if (ratings[k] === 'known') known++;
+      else if (ratings[k] === 'again') again++;
+    });
+    var total = deck.cards.length;
+    var nNew = Math.max(0, total - known - again);
+    document.getElementById('nKnown').textContent = known;
+    document.getElementById('nAgain').textContent = again;
+    document.getElementById('nNew').textContent = nNew;
+    document.getElementById('barK').style.width = total ? (known / total * 100) + '%' : '0';
+    document.getElementById('barA').style.width = total ? (again / total * 100) + '%' : '0';
+
+    list.innerHTML = '';
+    if (!total) {
+      var e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = '呢個 deck 未有卡片。';
+      list.appendChild(e);
+      return;
+    }
+    deck.cards.forEach(function (c, i) {
+      var row = document.createElement('div');
+      var state = ratings[i] || 'new';
+      row.className = 'row ' + state;
+      var q = document.createElement('div');
+      q.className = 'q';
+      q.textContent = c.front;
+      q.title = c.front;
+      var s = document.createElement('span');
+      s.className = 's';
+      s.textContent = state === 'known' ? '識咗' : state === 'again' ? '要再溫' : '未溫';
+      row.appendChild(q); row.appendChild(s);
+      list.appendChild(row);
+    });
+  }
+
+  function load() {
+    space.artifact.text().then(function (r) {
+      try { deck.cards = parse((r && r.text) || ''); } catch (e) { deck.cards = []; }
+      return space.storage.get(key);
+    }).then(function (saved) {
+      ratings = (saved && saved.ratings) || {};
+      draw();
+    }).catch(function () { deck.cards = []; ratings = {}; draw(); });
+  }
+
+  if (space.artifact.onChange) space.artifact.onChange(load);
+  if (space.storage.watch) space.storage.watch(function () {
+    space.storage.get(key).then(function (saved) { ratings = (saved && saved.ratings) || {}; draw(); });
+  });
+  load();
+})();
+</script>
+</body>
+</html>

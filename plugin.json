@@ -1,0 +1,49 @@
+{
+  "name": "flashcard-viewer",
+  "version": "0.1.0",
+  "description": "Turn any *.flashcards.json deck into a flip-card study view inside Mira, with a recall tally panel.",
+  "author": { "name": "workingharry" },
+  "license": "MIT",
+  "repository": "https://github.com/workingharry/flashcard-viewer",
+  "extensions": {
+    "pro.mira": {
+      "apiVersion": 1,
+      "displayName": "Flashcards",
+      "displayNameZh": "溫習卡",
+      "descriptionZh": "把 *.flashcards.json 卡片檔變成可翻面的溫習卡：翻面、標記識／唔識、打亂次序，右側面板統計掌握度。",
+      "category": "documents",
+      "icon": "pro.mira/icon.png",
+      "cover": "pro.mira/cover.png",
+      "permissions": ["artifact:read"],
+      "contributes": {
+        "viewers": [
+          {
+            "id": "deck",
+            "title": "Flashcards",
+            "titleZh": "溫習卡",
+            "mode": "view",
+            "ui": "pro.mira/ui/viewer.html",
+            "files": { "patterns": ["*.flashcards.json"] },
+            "surfaces": ["desktop", "web", "phone"]
+          }
+        ],
+        "panels": [
+          {
+            "id": "stats",
+            "title": "Mastery",
+            "titleZh": "掌握度",
+            "ui": "pro.mira/ui/panel.html",
+            "files": { "patterns": ["*.flashcards.json"] },
+            "surfaces": ["desktop", "web"]
+          }
+        ],
+        "commands": [
+          { "id": "shuffle", "title": "Shuffle deck", "titleZh": "打亂次序", "run": { "fn": "noop" } }
+        ],
+        "keybindings": [
+          { "command": "shuffle", "key": "mod+alt+s", "when": "viewer" }
+        ]
+      }
+    }
+  }
+}

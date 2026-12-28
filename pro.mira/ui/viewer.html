@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>溫習卡</title>
+<style>
+  :root { color-scheme: light dark; }
+  html, body { height: 100%; margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+  * { box-sizing: border-box; }
+  .wrap { min-height: 100%; display: flex; flex-direction: column; padding: 16px; gap: 12px; }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .title { font-size: 15px; font-weight: 600; flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill { font-size: 12px; color: var(--muted-foreground, var(--foreground)); border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; }
+  button { font: inherit; color: inherit; background: var(--card, var(--background)); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+  button:hover { border-color: var(--primary); }
+  button.primary { background: var(--primary); color: var(--primary-foreground, #fff); border-color: var(--primary); }
+  button:disabled { opacity: .45; cursor: default; }
+  .stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 240px; }
+  .card { width: min(680px, 100%); min-height: 240px; border: 1px solid var(--border); background: var(--card, var(--background)); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; user-select: none; box-shadow: 0 1px 0 rgba(0,0,0,.04); }
+  .tag { align-self: flex-start; font-size: 11px; letter-spacing: .02em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted-foreground, var(--foreground)); }
+  .side-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted-foreground, var(--foreground)); }
+  .text { font-size: 20px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; flex: 1; display: flex; align-items: center; }
+  .hint { font-size: 12px; color: var(--muted-foreground, var(--foreground)); }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .counter { font-size: 13px; color: var(--muted-foreground, var(--foreground)); font-variant-numeric: tabular-nums; }
+  .empty { max-width: 520px; margin: 40px auto; text-align: center; color: var(--muted-foreground, var(--foreground)); line-height: 1.7; }
+  .done { text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+  .big { font-size: 28px; font-weight: 600; }
+  code { background: var(--muted, rgba(127,127,127,.12)); padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+  kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; }
+  @media (max-width: 520px) { .text { font-size: 17px; } .card { padding: 18px; min-height: 200px; } .wrap { padding: 12px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title" id="title">溫習卡</div>
+    <span class="pill" id="counter">0 / 0</span>
+    <button id="shuffleBtn" type="button">打亂</button>
+  </header>
+  <div class="stage" id="stage"></div>
+  <div class="hint" id="hint"><kbd>Space</kbd> 翻面 · <kbd>1</kbd> 唔識 · <kbd>2</kbd> 識咗 · <kbd>←</kbd><kbd>→</kbd> 前後</div>
+</div>
+<script>
+(function () {
+  var stage = document.getElementById('stage');
+  var titleEl = document.getElementById('title');
+  var counterEl = document.getElementById('counter');
+  var hintEl = document.getElementById('hint');
+  var shuffleBtn = document.getElementById('shuffleBtn');
+
+  var deck = { title: '', cards: [] };
+  var order = [];
+  var pos = 0;
+  var flipped = false;
+  var ratings = {}; // card index (original) -> 'known' | 'again'
+  var storageKey = 'deck:' + (space.artifact.meta() && space.artifact.meta().name || 'untitled');
+  var loadError = '';
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function parseDeck(raw) {
+    var data = JSON.parse(raw);
+    if (Array.isArray(data)) data = { title: '', cards: data };
+    if (!data || !Array.isArray(data.cards)) throw new Error('冇 cards 陣列');
+    var cards = data.cards.filter(function (c) { return c && typeof c.front === 'string' && typeof c.back === 'string'; });
+    return { title: typeof data.title === 'string' ? data.title : '', cards: cards };
+  }
+
+  function saveRatings() {
+    try { space.storage.set(storageKey, { ratings: ratings, order: order, pos: pos }); } catch (e) {}
+  }
+
+  function render() {
+    stage.innerHTML = '';
+    titleEl.textContent = deck.title || (space.artifact.meta() && space.artifact.meta().name) || '溫習卡';
+
+    if (loadError) {
+      var e = el('div', 'empty');
+      e.appendChild(el('div', 'big', '讀唔到呢個卡片檔'));
+      e.appendChild(el('div', null, loadError));
+      var sample = el('div', null);
+      sample.appendChild(document.createTextNode('格式：'));
+      var code = el('code', null, '{"title":"…","cards":[{"front":"問題","back":"答案","tag":"可選"}]}');
+      sample.appendChild(code);
+      e.appendChild(sample);
+      stage.appendChild(e);
+      counterEl.textContent = '0 / 0';
+      hintEl.style.display = 'none';
+      shuffleBtn.disabled = true;
+      return;
+    }
+
+    if (!deck.cards.length) {
+      var z = el('div', 'empty', '呢個檔案入面未有卡片。叫 Mira 幫你將筆記變成 *.flashcards.json 就可以開始。');
+      stage.appendChild(z);
+      counterEl.textContent = '0 / 0';
+      return;
+    }
+
+    if (pos >= order.length) {
+      var known = 0, again = 0;
+      Object.keys(ratings).forEach(function (k) { if (ratings[k] === 'known') known++; else if (ratings[k] === 'again') again++; });
+      var done = el('div', 'done');
+      done.appendChild(el('div', 'big', '今次溫完喇'));
+      done.appendChild(el('div', null, '識咗 ' + known + ' 張 · 要再溫 ' + again + ' 張 · 共 ' + deck.cards.length + ' 張'));
+      var row = el('div', 'controls');
+      var againBtn = el('button', 'primary', '只練「要再溫」');
+      againBtn.type = 'button';
+      againBtn.onclick = function () { startQuiz(true); };
+      var allBtn = el('button', null, '由頭再嚟');
+      allBtn.type = 'button';
+      allBtn.onclick = function () { startQuiz(false); };
+      row.appendChild(againBtn); row.appendChild(allBtn);
+      done.appendChild(row);
+      stage.appendChild(done);
+      counterEl.textContent = deck.cards.length + ' / ' + deck.cards.length;
+      return;
+    }
+
+    var cardIndex = order[pos];
+    var card = deck.cards[cardIndex];
+    counterEl.textContent = (pos + 1) + ' / ' + order.length;
+
+    var box = el('div', 'card');
+    box.setAttribute('role', 'button');
+    box.setAttribute('tabindex', '0');
+    box.setAttribute('aria-label', '溫習卡：' + (flipped ? '答案' : '問題') + '，點擊或按空白鍵翻面');
+    if (card.tag) box.appendChild(el('span', 'tag', card.tag));
+    box.appendChild(el('div', 'side-label', flipped ? '答案' : '問題'));
+    box.appendChild(el('div', 'text', flipped ? card.back : card.front));
+    box.appendChild(el('div', 'hint', flipped ? '再按一次返回問題' : '點擊或按空白鍵睇答案'));
+    function flip() { flipped = !flipped; render(); }
+    box.onclick = flip;
+    box.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); flip(); } };
+    stage.appendChild(box);
+
+    var controls = el('div', 'controls');
+    if (!flipped) {
+      var showBtn = el('button', 'primary', '睇答案');
+      showBtn.type = 'button';
+      showBtn.onclick = flip;
+      controls.appendChild(showBtn);
+    } else {
+      var again = el('button', null, '唔識（1）');
+      again.type = 'button';
+      again.onclick = function () { rate(cardIndex, 'again'); };
+      var known = el('button', 'primary', '識咗（2）');
+      known.type = 'button';
+      known.onclick = function () { rate(cardIndex, 'known'); };
+      controls.appendChild(again); controls.appendChild(known);
+    }
+    var prev = el('button', null, '← 上一張');
+    prev.type = 'button';
+    prev.disabled = pos === 0;
+    prev.onclick = function () { if (pos > 0) { pos--; flipped = false; saveRatings(); render(); } };
+    var next = el('button', null, '跳過 →');
+    next.type = 'button';
+    next.onclick = function () { pos++; flipped = false; saveRatings(); render(); };
+    controls.appendChild(prev); controls.appendChild(next);
+    stage.appendChild(controls);
+  }
+
+  function rate(cardIndex, value) {
+    ratings[cardIndex] = value;
+    pos++;
+    flipped = false;
+    saveRatings();
+    render();
+  }
+
+  function startQuiz(onlyAgain) {
+    var idx = [];
+    for (var i = 0; i < deck.cards.length; i++) {
+      if (!onlyAgain || ratings[i] === 'again') idx.push(i);
+    }
+    order = idx;
+    pos = 0;
+    flipped = false;
+    saveRatings();
+    render();
+  }
+
+  function shuffle() {
+    for (var i = order.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = order[i]; order[i] = order[j]; order[j] = t;
+    }
+    pos = 0;
+    flipped = false;
+    saveRatings();
+    render();
+  }
+
+  function loadSaved() {
+    try {
+      return space.storage.get(storageKey).then(function (saved) {
+        if (!saved || typeof saved !== 'object') return null;
+        return saved;
+      }).catch(function () { return null; });
+    } catch (e) { return Promise.resolve(null); }
+  }
+
+  function load(raw) {
+    try {
+      deck = parseDeck(raw);
+      loadError = '';
+    } catch (err) {
+      loadError = String(err && err.message || err);
+      deck = { title: '', cards: [] };
+      render();
+      return;
+    }
+    loadSaved().then(function (saved) {
+      // Keep saved ratings only when the deck still has the same size.
+      if (saved && saved.ratings && Object.keys(saved.ratings).length && Object.keys(saved.ratings).every(function (k) { return Number(k) < deck.cards.length; })) {
+        ratings = saved.ratings;
+        order = deck.cards.map(function (_, i) { return i; });
+        pos = Math.min(saved.pos || 0, order.length);
+      } else {
+        ratings = {};
+        order = deck.cards.map(function (_, i) { return i; });
+        pos = 0;
+      }
+      flipped = false;
+      render();
+    });
+  }
+
+  function readFile() {
+    space.artifact.text().then(function (r) { load((r && r.text) || ''); }).catch(function () {
+      loadError = '讀取檔案失敗';
+      render();
+    });
+  }
+
+  shuffleBtn.type = 'button';
+  shuffleBtn.onclick = shuffle;
+
+  if (space.artifact.onChange) space.artifact.onChange(readFile);
+  if (space.ui && space.ui.onCommand) {
+    space.ui.onCommand(function (cmd) { if (cmd === 'shuffle') shuffle(); });
+  }
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA')) return;
+    if (pos >= order.length) return;
+    if (ev.key === ' ' || ev.code === 'Space') {
+      ev.preventDefault();
+      if (!ev.repeat) { flipped = !flipped; render(); }
+    } else if (ev.key === '1' && flipped) { ev.preventDefault(); rate(order[pos], 'again'); }
+    else if (ev.key === '2' && flipped) { ev.preventDefault(); rate(order[pos], 'known'); }
+    else if (ev.key === 'ArrowLeft' && pos > 0) { ev.preventDefault(); pos--; flipped = false; saveRatings(); render(); }
+    else if (ev.key === 'ArrowRight') { ev.preventDefault(); pos++; flipped = false; saveRatings(); render(); }
+  });
+
+  readFile();
+})();
+</script>
+</body>
+</html>

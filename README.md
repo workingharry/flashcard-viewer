@@ -2,16 +2,19 @@
 
 Open any `*.flashcards.json` file in Mira as a flip-card study deck: flip, mark "識咗 / 唔識", shuffle, and watch mastery in a side panel.
 
-## Install
+![Flashcards viewer](pro.mira/cover.png)
 
-- **Mira market**: search for **Flashcards** in Plugins › Mira plugins (this repository is listed under the `mira-plugin` topic).
-- **From this folder**: `mirasim-publish plugin pack .` then add the packed folder in Mira under Plugins › Mira plugins › Add your own › Add from local folder.
+## What it does
 
-## Use
+- **Viewer** for `*.flashcards.json` — one card at a time, click / `Space` to flip, `1` = 唔識, `2` = 識咗, `←` / `→` to move, shuffle button or `⌥⌘S`. Finishes with a summary and an option to retry only the cards you missed.
+- **Mastery panel** (`掌握度`) — known / to-review / new counts, a progress bar and a per-card list.
+- **Agent skill** `make-flashcards` — teaches any Mira agent to turn notes, a PDF or a lecture into a deck; ask "把這份筆記做成 flashcards".
 
-1. Ask any Mira agent: "把這份筆記做成 *.flashcards.json" (the bundled `make-flashcards` skill tells it the format).
-2. Open the file in Mira — the Flashcards viewer takes over.
-3. `Space` flips the card, `1` = 唔識, `2` = 識咗, `←` / `→` move, `⌥⌘S` shuffles.
+## Three setup steps
+
+1. Install: search **Flashcards** in Plugins › Mira plugins (listed under the `mira-plugin` topic), or pack this folder with `mirasim-publish plugin pack .` and add it from a local folder.
+2. Make a deck: ask any Mira agent "把這份筆記做成 `<topic>.flashcards.json`" (or write one yourself — see the format below).
+3. Open the `*.flashcards.json` file in Mira — the 溫習卡 viewer takes over. Open the **掌握度** panel from the side panel list.
 
 ## File format
 
@@ -29,3 +32,10 @@ Open any `*.flashcards.json` file in Mira as a flip-card study deck: flip, mark 
 ## Privacy
 
 The plugin requests `artifact:read` only. Progress is stored in Mira's per-plugin local storage on your computer; nothing leaves the machine and nothing is sent to the network.
+
+## Development
+
+```sh
+mirasim-publish plugin check .
+mirasim-publish plugin dev .
+```
